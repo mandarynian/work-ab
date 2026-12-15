@@ -8,7 +8,7 @@ using Rezerwo.Finance.Weeks;
 namespace Rezerwo.Api.Rooms;
 
 [ApiController, Route("rooms")]
-public class RoomsController(Db db) : ControllerBase
+public class RoomsController(Db db, TimeProvider time) : ControllerBase
 {
     [HttpGet]
     public async Task<IEnumerable<Room>> List(
@@ -18,11 +18,33 @@ public class RoomsController(Db db) : ControllerBase
     {
         await using var c = db.Open();
         var rows = await c.QueryAsync<RoomRow>(
-            "SELECT id,office_id,name,capacity,hourly_rate_minor,equipment,is_active "
-                + "FROM rooms WHERE (@officeId IS NULL OR office_id=@officeId) AND is_active=1",
+            "SELECT r.id,r.office_id,r.name,r.capacity,r.hourly_rate_minor,r.equipment,r.is_active,"
+                + "o.time_zone "
+                + "FROM rooms r JOIN offices o ON o.id=r.office_id "
+                + "WHERE (@officeId IS NULL OR r.office_id=@officeId) AND r.is_active=1",
             new { officeId }
         );
-        return rows.Select(r => new
+        var roomRows = rows.ToList();
+        var now = time.GetUtcNow();
+        var counts = new Dictionary<int, int>();
+        foreach (var zoneId in roomRows.Select(r => r.time_zone).Distinct())
+        {
+            var (startUtc, endUtc) = WeekBoundsUtc(
+                now,
+                TimeZoneInfo.FindSystemTimeZoneById(zoneId)
+            );
+            var zoneCounts = await c.QueryAsync<CountRow>(
+                "SELECT b.room_id, COUNT(*) AS cnt FROM bookings b "
+                    + "JOIN rooms r ON r.id=b.room_id JOIN offices o ON o.id=r.office_id "
+                    + "WHERE o.time_zone=@zoneId AND b.status='confirmed' "
+                    + "AND b.starts_at_utc >= @startUtc AND b.starts_at_utc < @endUtc "
+                    + "GROUP BY b.room_id",
+                new { zoneId, startUtc, endUtc }
+            );
+            foreach (var z in zoneCounts)
+                counts[z.room_id] = z.cnt;
+        }
+        return roomRows.Select(r => new
             {
                 r,
                 Equipment = JsonSerializer.Deserialize<string[]>(r.equipment ?? "[]")
@@ -39,8 +61,31 @@ public class RoomsController(Db db) : ControllerBase
                 r.r.capacity,
                 r.r.hourly_rate_minor,
                 r.Equipment.Length > 0 ? r.Equipment : null,
-                r.r.is_active != 0
+                r.r.is_active != 0,
+                counts.GetValueOrDefault(r.r.id)
             ));
+    }
+
+    // Office week: Monday 06:00 local time (inclusive) to next Monday 06:00 (exclusive).
+    // Boundaries are computed in local time and only then converted to UTC (DST-safe).
+    private static (DateTime StartUtc, DateTime EndUtc) WeekBoundsUtc(
+        DateTimeOffset now,
+        TimeZoneInfo zone
+    )
+    {
+        var local = TimeZoneInfo.ConvertTime(now, zone).DateTime;
+        var daysSinceMonday = ((int)local.DayOfWeek + 6) % 7;
+        if (daysSinceMonday == 0 && local.TimeOfDay < TimeSpan.FromHours(6))
+            daysSinceMonday = 7;
+        var start = DateTime.SpecifyKind(
+            local.Date.AddDays(-daysSinceMonday).AddHours(6),
+            DateTimeKind.Unspecified
+        );
+        var end = DateTime.SpecifyKind(start.AddDays(7), DateTimeKind.Unspecified);
+        return (
+            TimeZoneInfo.ConvertTimeToUtc(start, zone),
+            TimeZoneInfo.ConvertTimeToUtc(end, zone)
+        );
     }
 
     [HttpGet("{id:int}/availability")]
@@ -82,5 +127,8 @@ file sealed record RoomRow(
     int capacity,
     int hourly_rate_minor,
     string? equipment,
-    int is_active
+    int is_active,
+    string time_zone
 );
+
+file sealed record CountRow(int room_id, int cnt);
