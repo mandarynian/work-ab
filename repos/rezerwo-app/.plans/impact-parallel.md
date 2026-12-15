@@ -1,6 +1,6 @@
 # REZ-101: wspólna mapa wpływu (analiza równoległa)
 
-Podstawa: plan `REZ-101-with-lsp.md`. Trzej agenci (tylko odczyt, bez uruchamiania testów i kontenerów) przeanalizowali osobno `rezerwo-app`, `rezerwo-e2e` i `rezerwo-reports`. Poprzedniej analizy (`REZ-101-impact.md`) nie czytałem, agenci też nie.
+Podstawa: plan `REZ-101-with-lsp.md`. Trzej agenci (tylko odczyt, bez uruchamiania testów i kontenerów) przeanalizowali osobno `rezerwo-app`, `rezerwo-e2e` i `rezerwo-reports`. Poprzedniej analizy (`impact-solo.md`) nie czytałem, agenci też nie.
 Reguła wiążąca (decyzja uczestnika, źródło OpenWiki): tydzień = poniedziałek 06:00 czasu lokalnego biura do następnego poniedziałku 06:00, koniec wyłączny; `confirmed`, po `starts_at_utc`. Samej OpenWiki nie weryfikowałem.
 
 Oznaczenia: **U** = ustalenie (widziane w kodzie lub dokumencie), **P** = przypuszczenie lub niezweryfikowane (w tym wszystko, co wynika tylko z sondy DLL opisanej w planie).
